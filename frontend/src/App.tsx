@@ -17,6 +17,7 @@ import {
 import { useState } from "react";
 import GeoTIFFUpload from "./components/upload/GeoTIFFUpload";
 import AnalysisResults from "./components/analysis/AnalysisResults";
+import NDVIMap from "./components/map/NDVIMap";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -93,6 +94,18 @@ function App() {
 
            <AnalysisResults result={analysisResult} />
         </div>
+        {analysisResult && (
+  <section className="space-y-4">
+    <h2 className="text-lg font-semibold text-white">
+      Spatial NDVI visualization
+    </h2>
+
+    <NDVIMap
+      jobId={analysisResult.job_id}
+      bounds={analysisResult.preview.bounds}
+    />
+  </section>
+)}
 
         {/* Header */}
         <header className="flex justify-between items-center mb-10">

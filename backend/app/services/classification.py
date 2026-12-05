@@ -1,3 +1,4 @@
+
 import numpy as np
 import rasterio
 
@@ -9,6 +10,27 @@ def classify_vegetation(
 ) -> dict:
 
     with rasterio.open(input_path) as src:
+
+        if src.crs is None or not src.crs.is_projected:
+            raise ValueError(
+                "Area calculation requires a projected CRS in metres."
+            )
+
+        if src.crs.linear_units != "metre":
+            raise ValueError(
+                "Area calculation currently supports metre-based projected CRS only."
+            )
+
+        transform = src.transform
+
+        # Pixel area from the affine transformation.
+        pixel_area_m2 = abs(
+            transform.a * transform.e
+            - transform.b * transform.d
+        )
+
+        if pixel_area_m2 <= 0:
+            raise ValueError("Invalid raster pixel dimensions.")
 
         profile = src.profile.copy()
         profile.update(
@@ -27,6 +49,7 @@ def classify_vegetation(
         }
 
         counts = {name: 0 for name in classes}
+        areas = {name: 0.0 for name in classes}
 
         with rasterio.open(output_path, "w", **profile) as dst:
 
@@ -56,11 +79,42 @@ def classify_vegetation(
 
                 dst.write(result, 1, window=window)
 
-                for name, class_id in zip(classes, range(5)):
-                    counts[name] += int(np.count_nonzero(result == class_id))
+                for name, class_id in classes.items():
+                    class_count = int(
+                        np.count_nonzero(result == class_id)
+                    )
+
+                    counts[name] += class_count
+                    areas[name] += class_count * pixel_area_m2
+
+    total_area_m2 = sum(areas.values())
+
+    vegetated_area_m2 = sum(
+        areas[name]
+        for name in (
+            "sparse_vegetation",
+            "moderate_vegetation",
+            "dense_vegetation",
+        )
+    )
+
+    dense_area_m2 = areas["dense_vegetation"]
 
     return {
         "output_path": output_path,
         "class_counts": counts,
         "thresholds": thresholds,
+        "pixel_area_m2": pixel_area_m2,
+        "total_area_m2": total_area_m2,
+        "total_area_hectares": total_area_m2 / 10000,
+        "total_area_km2": total_area_m2 / 1000000,
+        "vegetated_area_m2": vegetated_area_m2,
+        "vegetated_area_hectares": vegetated_area_m2 / 10000,
+        "vegetated_area_km2": vegetated_area_m2 / 1000000,
+        "vegetation_coverage_percent": (
+            vegetated_area_m2 / total_area_m2 * 100
+            if total_area_m2 > 0 else 0
+        ),
+        "dense_vegetation_area_m2": dense_area_m2,
+        "dense_vegetation_area_hectares": dense_area_m2 / 10000,
     }

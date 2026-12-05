@@ -1,4 +1,14 @@
 
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+
 interface AnalysisResult {
   job_id: string;
   metadata: {
@@ -14,9 +24,21 @@ interface AnalysisResult {
     maximum: number;
     mean: number;
     standard_deviation: number;
+    histogram_data: {
+      range: string;
+      lower: number;
+      upper: number;
+      count: number;
+    }[];
   };
   classification: {
     class_counts: Record<string, number>;
+    total_area_hectares: number;
+    total_area_km2: number;
+    vegetated_area_hectares: number;
+    vegetated_area_km2: number;
+    vegetation_coverage_percent: number;
+    dense_vegetation_area_hectares: number;
   };
 }
 
@@ -32,6 +54,12 @@ const classLabels: Record<string, string> = {
   dense_vegetation: "Dense vegetation",
 };
 
+function formatArea(value: number): string {
+  return value.toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  });
+}
+
 export default function AnalysisResults({ result }: Props) {
   if (!result) {
     return (
@@ -44,6 +72,7 @@ export default function AnalysisResults({ result }: Props) {
   }
 
   const stats = result.statistics;
+  const area = result.classification;
 
   const metrics = [
     { label: "Mean NDVI", value: stats.mean.toFixed(3) },
@@ -55,8 +84,37 @@ export default function AnalysisResults({ result }: Props) {
     },
   ];
 
+  const areaMetrics = [
+    {
+      label: "Total analyzed area",
+      value: formatArea(area.total_area_km2),
+      unit: "km²",
+      description: `${formatArea(area.total_area_hectares)} hectares`,
+    },
+    {
+      label: "Vegetated area",
+      value: formatArea(area.vegetated_area_km2),
+      unit: "km²",
+      description: `${formatArea(area.vegetated_area_hectares)} hectares`,
+    },
+    {
+      label: "Vegetation coverage",
+      value: area.vegetation_coverage_percent.toFixed(1),
+      unit: "%",
+      description: "Pixels with NDVI ≥ 0.2",
+    },
+    {
+      label: "Dense vegetation",
+      value: formatArea(area.dense_vegetation_area_hectares),
+      unit: "ha",
+      description: "Pixels with NDVI ≥ 0.6",
+    },
+  ];
+
   return (
     <div className="space-y-6">
+
+      {/* Analysis overview */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 className="text-lg font-semibold text-white">
           Analysis overview
@@ -81,6 +139,122 @@ export default function AnalysisResults({ result }: Props) {
         </div>
       </section>
 
+      {/* Area analytics */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
+        <div>
+          <h2 className="text-lg font-semibold text-white">
+            Green cover analytics
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Area measurements derived from vegetation classification
+          </p>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {areaMetrics.map((metric, index) => (
+            <div
+              key={metric.label}
+              className="rounded-lg border border-slate-800 bg-slate-950 p-4"
+            >
+              <p className="text-xs text-slate-500">
+                {metric.label}
+              </p>
+
+              <div className="mt-3 flex items-baseline gap-1">
+                <span
+                  className={`text-2xl font-semibold ${
+                    index === 2
+                      ? "text-emerald-400"
+                      : "text-white"
+                  }`}
+                >
+                  {metric.value}
+                </span>
+                <span className="text-sm text-slate-400">
+                  {metric.unit}
+                </span>
+              </div>
+
+              <p className="mt-2 text-xs text-slate-500">
+                {metric.description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* NDVI distribution chart */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
+        <h2 className="text-lg font-semibold text-white">
+          NDVI distribution
+        </h2>
+        <p className="mt-1 text-sm text-slate-400">
+          Pixel distribution across NDVI value ranges
+        </p>
+
+        <div className="mt-6 h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={stats.histogram_data}
+              margin={{ top: 10, right: 12, left: 8, bottom: 25 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#334155"
+                vertical={false}
+              />
+
+              <XAxis
+                dataKey="range"
+                stroke="#64748b"
+                tick={{ fill: "#94a3b8", fontSize: 10 }}
+                interval={3}
+                angle={-30}
+                textAnchor="end"
+                height={55}
+              />
+
+              <YAxis
+                stroke="#64748b"
+                tick={{ fill: "#94a3b8", fontSize: 11 }}
+                tickFormatter={(value) =>
+                  Number(value).toLocaleString()
+                }
+                width={75}
+              />
+
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "8px",
+                  color: "#f8fafc",
+                }}
+                labelStyle={{ color: "#cbd5e1" }}
+                formatter={(value) => [
+                  Number(value).toLocaleString(),
+                  "Pixels",
+                ]}
+                labelFormatter={(label) => `NDVI: ${label}`}
+              />
+
+              <Bar
+                dataKey="count"
+                fill="#10b981"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={32}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="mt-2 flex justify-between text-xs text-slate-500">
+          <span>NDVI value range</span>
+          <span>Number of pixels</span>
+        </div>
+      </section>
+
+      {/* Raster information */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 className="text-lg font-semibold text-white">
           Raster information
@@ -117,6 +291,7 @@ export default function AnalysisResults({ result }: Props) {
         </div>
       </section>
 
+      {/* Vegetation classification */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 className="text-lg font-semibold text-white">
           Vegetation distribution
