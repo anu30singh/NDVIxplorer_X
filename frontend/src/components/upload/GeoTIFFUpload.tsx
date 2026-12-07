@@ -210,9 +210,12 @@ export default function GeoTIFFUpload({
   };
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-      <div className="mb-5">
-        <h2 className="text-lg font-semibold text-white">
+    <section className="ui-panel p-5 sm:p-6">
+      <div className="mb-6">
+        <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+          NEW ANALYSIS
+        </p>
+        <h2 className="mt-1 text-lg font-semibold text-white">
           Upload satellite imagery
         </h2>
 
@@ -222,25 +225,28 @@ export default function GeoTIFFUpload({
       </div>
 
       {/* GeoTIFF upload */}
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-600 bg-slate-950/50 px-6 py-10 transition hover:border-emerald-500">
+      <label className="file-dropzone flex cursor-pointer flex-col items-center justify-center px-5 py-9 text-center sm:px-6">
         {file ? (
-          <FileImage className="mb-3 h-8 w-8 text-emerald-400" />
+          <FileImage className="mb-3 h-9 w-9 text-emerald-300" />
         ) : (
-          <Upload className="mb-3 h-8 w-8 text-slate-400" />
+          <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-300/10">
+            <Upload className="h-5 w-5 text-emerald-200" />
+          </span>
         )}
 
-        <span className="text-sm font-medium text-white">
-          {file ? file.name : "Choose a GeoTIFF file"}
+        <span className="max-w-full break-all text-sm font-medium text-white">
+          {file ? file.name : "Choose a GeoTIFF to get started"}
         </span>
 
-        <span className="mt-2 text-xs text-slate-500">
-          Supported formats: .tif, .tiff
+        <span className="mt-2 text-xs leading-5 text-slate-400">
+          Browse your files · GeoTIFF formats .tif and .tiff
         </span>
 
         <input
           type="file"
           accept=".tif,.tiff,image/tiff"
-          className="hidden"
+          className="sr-only"
+          aria-label="Choose a GeoTIFF file"
           onChange={(event) => {
             setFile(event.target.files?.[0] ?? null);
             setError("");
@@ -251,7 +257,10 @@ export default function GeoTIFFUpload({
 
       {/* Acquisition date */}
       <div className="mt-5">
-        <label className="mb-2 flex items-center gap-2 text-sm font-medium text-white">
+        <label
+          htmlFor="acquisition-date"
+          className="mb-2 flex items-center gap-2 text-sm font-medium text-white"
+        >
           <CalendarDays className="h-4 w-4 text-emerald-400" />
 
           Satellite acquisition date
@@ -262,12 +271,13 @@ export default function GeoTIFFUpload({
         </label>
 
         <input
+          id="acquisition-date"
           type="date"
           value={acquisitionDate}
           onChange={(event) =>
             setAcquisitionDate(event.target.value)
           }
-          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-emerald-500"
+          className="ui-input px-3 py-2"
         />
 
         <p className="mt-2 text-xs text-slate-500">
@@ -293,62 +303,66 @@ export default function GeoTIFFUpload({
           </p>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-700 bg-slate-950/50 p-4 transition hover:border-emerald-500">
-          <FileJson className="h-7 w-7 shrink-0 text-emerald-400" />
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="boundary-file"
+            className="file-dropzone flex min-w-0 flex-1 cursor-pointer items-center gap-3 p-4"
+          >
+            <FileJson className="h-7 w-7 shrink-0 text-emerald-300" />
 
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-white">
-              {boundaryFile
-                ? boundaryFile.name
-                : "Choose GeoJSON boundary"}
-            </p>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-white">
+                {boundaryFile
+                  ? boundaryFile.name
+                  : "Choose GeoJSON boundary"}
+              </p>
 
-            <p className="mt-1 text-xs text-slate-500">
-              {boundaryFile
-                ? "Boundary selected"
-                : ".geojson or .json"}
-            </p>
-          </div>
+              <p className="mt-1 text-xs text-slate-400">
+                {boundaryFile
+                  ? "Boundary selected"
+                  : ".geojson or .json · optional"}
+              </p>
+            </div>
+
+            <input
+              id="boundary-file"
+              type="file"
+              accept=".geojson,.json,application/geo+json,application/json"
+              className="sr-only"
+              onChange={(event) => {
+                const selectedFile =
+                  event.target.files?.[0] ?? null;
+
+                if (
+                  selectedFile &&
+                  !selectedFile.name.toLowerCase().endsWith(".geojson") &&
+                  !selectedFile.name.toLowerCase().endsWith(".json")
+                ) {
+                  setError("Please select a valid GeoJSON file.");
+                  event.target.value = "";
+                  return;
+                }
+
+                setBoundaryFile(selectedFile);
+                setError("");
+                event.target.value = "";
+              }}
+            />
+          </label>
 
           {boundaryFile && (
             <button
               type="button"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
+              onClick={() => {
                 setBoundaryFile(null);
                 setError("");
               }}
-              className="text-xs text-red-400 hover:text-red-300"
+              className="shrink-0 rounded-xl border border-rose-300/15 px-3 py-2 text-xs text-rose-200 transition hover:border-rose-300/35 hover:bg-rose-400/[0.06]"
             >
               Remove
             </button>
           )}
-
-          <input
-            type="file"
-            accept=".geojson,.json,application/geo+json,application/json"
-            className="hidden"
-            onChange={(event) => {
-              const selectedFile =
-                event.target.files?.[0] ?? null;
-
-              if (
-                selectedFile &&
-                !selectedFile.name.toLowerCase().endsWith(".geojson") &&
-                !selectedFile.name.toLowerCase().endsWith(".json")
-              ) {
-                setError("Please select a valid GeoJSON file.");
-                event.target.value = "";
-                return;
-              }
-
-              setBoundaryFile(selectedFile);
-              setError("");
-              event.target.value = "";
-            }}
-          />
-        </label>
+        </div>
 
         <p className="mt-2 text-xs text-slate-500">
           GeoJSON coordinates must use WGS84 (EPSG:4326).
@@ -358,11 +372,12 @@ export default function GeoTIFFUpload({
       {/* Band selection */}
       <div className="mt-5 grid grid-cols-2 gap-4">
         <div>
-          <label className="mb-2 block text-sm text-slate-300">
+          <label htmlFor="red-band" className="mb-2 block text-sm text-slate-300">
             Red band
           </label>
 
           <input
+            id="red-band"
             type="number"
             min={1}
             step={1}
@@ -370,16 +385,17 @@ export default function GeoTIFFUpload({
             onChange={(event) =>
               setRedBand(Number(event.target.value))
             }
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-emerald-500"
+            className="ui-input px-3 py-2"
           />
         </div>
 
         <div>
-          <label className="mb-2 block text-sm text-slate-300">
+          <label htmlFor="nir-band" className="mb-2 block text-sm text-slate-300">
             NIR band
           </label>
 
           <input
+            id="nir-band"
             type="number"
             min={1}
             step={1}
@@ -387,13 +403,13 @@ export default function GeoTIFFUpload({
             onChange={(event) =>
               setNirBand(Number(event.target.value))
             }
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-emerald-500"
+            className="ui-input px-3 py-2"
           />
         </div>
       </div>
 
       {error && (
-        <p className="mt-4 text-sm text-red-400">
+        <p role="alert" className="alert-error mt-4 text-sm">
           {error}
         </p>
       )}
@@ -401,7 +417,7 @@ export default function GeoTIFFUpload({
       <button
         onClick={handleUpload}
         disabled={!file || loading}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-3 font-medium text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+        className="btn-primary mt-6 flex min-h-12 w-full items-center justify-center gap-2 px-4 py-3 font-semibold disabled:opacity-50"
       >
         {loading ? (
           <>

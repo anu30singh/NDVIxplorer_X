@@ -140,10 +140,10 @@ export default function NDVIMap({
     boundaryErrorState?.jobId === jobId ? boundaryErrorState.message : "";
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800">
+    <div className="map-shell">
       <MapContainer
         bounds={activeImageBounds}
-        className="h-[520px] w-full"
+        className="h-[360px] w-full sm:h-[460px] lg:h-[520px]"
         scrollWheelZoom
       >
         <LayersControl position="topright">
@@ -197,8 +197,8 @@ export default function NDVIMap({
         <FitBounds bounds={activeBounds} />
       </MapContainer>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950 px-4 py-3">
-        <label className="flex items-center gap-3 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a1914] px-4 py-3">
+        <label         className="flex items-center gap-3 text-xs text-slate-400">
           Layer opacity
           <input
             type="range"
@@ -218,12 +218,12 @@ export default function NDVIMap({
               : "Select a map pixel to inspect its value")}
         </p>
         {boundaryError && (
-          <p role="alert" className="w-full text-xs text-amber-400">
+          <p role="alert" className="alert-warning w-full text-xs">
             {boundaryError}
           </p>
         )}
       </div>
-      <div className="border-t border-slate-800 bg-slate-950 px-4 py-3">
+      <div className="border-t border-white/10 bg-[#0a1914] px-4 py-3">
         <p className="mb-2 text-xs font-medium text-slate-300">NDVI</p>
         <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
           <span>Low</span>
@@ -260,7 +260,7 @@ export default function NDVIMap({
       </div>
 
       {comparisonId && (
-        <div className="border-t border-slate-800 bg-slate-950 px-4 py-3">
+        <div className="border-t border-white/10 bg-[#0a1914] px-4 py-3">
           <p className="mb-2 text-xs font-medium text-slate-300">
             NDVI CHANGE
           </p>

@@ -8,7 +8,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { Download } from "lucide-react";
+import { Download, Satellite } from "lucide-react";
 
 
 interface AnalysisResult {
@@ -57,7 +57,7 @@ const classLabels: Record<string, string> = {
 };
 
 function formatArea(value: number): string {
-  return value.toLocaleString("en-IN", {
+  return value.toLocaleString("en-US", {
     maximumFractionDigits: 2,
   });
 }
@@ -65,9 +65,15 @@ function formatArea(value: number): string {
 export default function AnalysisResults({ result }: Props) {
   if (!result) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center">
-        <p className="text-sm text-slate-400">
-          Upload a raster to view its analysis results.
+      <div className="ui-panel flex min-h-56 flex-col items-center justify-center p-8 text-center">
+        <div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-emerald-200/10 bg-emerald-200/[0.05]">
+          <Satellite className="h-5 w-5 text-emerald-200/70" />
+        </div>
+        <p className="text-sm font-medium text-slate-200">
+          Your analysis results will appear here
+        </p>
+        <p className="mt-2 max-w-xs text-xs leading-5 text-slate-500">
+          Upload a GeoTIFF and choose its red and NIR bands to get started.
         </p>
       </div>
     );
@@ -117,30 +123,41 @@ export default function AnalysisResults({ result }: Props) {
     <div className="space-y-6">
 
       {/* Analysis overview */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <h2 className="text-lg font-semibold text-white">
-          Analysis overview
-        </h2>
+      <section className="ui-panel p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+              COMPLETED ANALYSIS
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-white">
+              Analysis overview
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200/15 bg-emerald-200/[0.06] px-3 py-1.5 text-xs font-medium text-emerald-100">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+            Complete
+          </span>
+        </div>
 
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-3 truncate text-sm text-slate-400" title={result.metadata.filename}>
           {result.metadata.filename}
         </p>
 
-        <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {metrics.map((metric) => (
             <div
               key={metric.label}
-              className="rounded-lg bg-slate-950 p-4"
+              className="metric-tile p-3 sm:p-4"
             >
               <p className="text-xs text-slate-500">{metric.label}</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-400">
+              <p className="mt-2 text-xl font-semibold tracking-tight text-emerald-200 sm:text-2xl">
                 {metric.value}
               </p>
             </div>
           ))}
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-800 pt-4">
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
           {[
             ["ndvi", "Download NDVI GeoTIFF"],
             ["classification", "Download classification GeoTIFF"],
@@ -148,7 +165,7 @@ export default function AnalysisResults({ result }: Props) {
             <a
               key={asset}
               href={`${import.meta.env.VITE_API_BASE_URL ?? ""}/api/analysis/${result.job_id}/download?asset=${asset}`}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm text-emerald-300 hover:border-emerald-500"
+              className="btn-secondary inline-flex items-center gap-2 px-3 py-2 text-sm"
             >
               <Download size={15} />
               {label}
@@ -158,8 +175,11 @@ export default function AnalysisResults({ result }: Props) {
       </section>
 
       {/* Area analytics */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
+      <section className="ui-panel p-5 sm:p-6">
         <div>
+          <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+            SPATIAL SUMMARY
+          </p>
           <h2 className="text-lg font-semibold text-white">
             Green cover analytics
           </h2>
@@ -168,11 +188,11 @@ export default function AnalysisResults({ result }: Props) {
           </p>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {areaMetrics.map((metric, index) => (
             <div
               key={metric.label}
-              className="rounded-lg border border-slate-800 bg-slate-950 p-4"
+              className="metric-tile p-4"
             >
               <p className="text-xs text-slate-500">
                 {metric.label}
@@ -202,8 +222,11 @@ export default function AnalysisResults({ result }: Props) {
       </section>
 
       {/* NDVI distribution chart */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <h2 className="text-lg font-semibold text-white">
+      <section className="ui-panel p-5 sm:p-6">
+        <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+          PIXEL DISTRIBUTION
+        </p>
+        <h2 className="mt-1 text-lg font-semibold text-white">
           NDVI distribution
         </h2>
         <p className="mt-1 text-sm text-slate-400">
@@ -218,14 +241,14 @@ export default function AnalysisResults({ result }: Props) {
             >
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="#334155"
+                stroke="#294137"
                 vertical={false}
               />
 
               <XAxis
                 dataKey="range"
-                stroke="#64748b"
-                tick={{ fill: "#94a3b8", fontSize: 10 }}
+                stroke="#668072"
+                tick={{ fill: "#9bad9f", fontSize: 10 }}
                 interval={3}
                 angle={-30}
                 textAnchor="end"
@@ -233,8 +256,8 @@ export default function AnalysisResults({ result }: Props) {
               />
 
               <YAxis
-                stroke="#64748b"
-                tick={{ fill: "#94a3b8", fontSize: 11 }}
+                stroke="#668072"
+                tick={{ fill: "#9bad9f", fontSize: 11 }}
                 tickFormatter={(value) =>
                   Number(value).toLocaleString()
                 }
@@ -243,9 +266,9 @@ export default function AnalysisResults({ result }: Props) {
 
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#0f172a",
-                  border: "1px solid #334155",
-                  borderRadius: "8px",
+                  backgroundColor: "#10221b",
+                  border: "1px solid #365343",
+                  borderRadius: "12px",
                   color: "#f8fafc",
                 }}
                 labelStyle={{ color: "#cbd5e1" }}
@@ -258,7 +281,7 @@ export default function AnalysisResults({ result }: Props) {
 
               <Bar
                 dataKey="count"
-                fill="#10b981"
+                fill="#78dfa0"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
               />
@@ -273,12 +296,15 @@ export default function AnalysisResults({ result }: Props) {
       </section>
 
       {/* Raster information */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <h2 className="text-lg font-semibold text-white">
+      <section className="ui-panel p-5 sm:p-6">
+        <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+          SOURCE DATA
+        </p>
+        <h2 className="mt-1 text-lg font-semibold text-white">
           Raster information
         </h2>
 
-        <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
+        <div className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
           <div>
             <p className="text-slate-500">Dimensions</p>
             <p className="mt-1 text-white">
@@ -310,8 +336,11 @@ export default function AnalysisResults({ result }: Props) {
       </section>
 
       {/* Vegetation classification */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <h2 className="text-lg font-semibold text-white">
+      <section className="ui-panel p-5 sm:p-6">
+        <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-200/60">
+          CLASS BREAKDOWN
+        </p>
+        <h2 className="mt-1 text-lg font-semibold text-white">
           Vegetation distribution
         </h2>
 
@@ -334,9 +363,9 @@ export default function AnalysisResults({ result }: Props) {
                     </span>
                   </div>
 
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
                     <div
-                      className="h-full rounded-full bg-emerald-500"
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-lime-300"
                       style={{ width: `${percentage}%` }}
                     />
                   </div>
