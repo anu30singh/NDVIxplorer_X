@@ -62,7 +62,7 @@ Redis queue ------> RQ worker ---+
 
 In the Compose setup, the API and worker connect to PostgreSQL and Redis using the private service names `postgres` and `redis`. The worker and API share the analysis-storage volume. PostgreSQL stores metadata and summaries; raster files remain in persistent file storage.
 
-For local development without Docker, the API uses a local SQLite database for accounts and metadata, and processes jobs synchronously when `REDIS_URL` is unset. **pgAdmin is optional**: it is a database client, not part of the analysis workflow. PostgreSQL is not published to the host by default; a desktop pgAdmin needs an explicit loopback-only port mapping to connect from Windows.
+For local development without Docker, the API uses a local SQLite database for accounts and metadata, and processes jobs synchronously when `REDIS_URL` is unset. **pgAdmin is optional**: it is a database client, not part of the analysis workflow. In the Compose setup, PostgreSQL is available to desktop tools on `127.0.0.1:5433`; Compose starts the database and the API creates its tables automatically.
 
 ## Run locally with Docker Compose
 
@@ -82,12 +82,12 @@ From the project root (the directory containing `docker-compose.yml`):
    docker compose up --build
    ```
 
-   The API is available at `http://localhost:8000`. PostgreSQL and Redis remain private to the Compose network. Compose configures raster storage on a persistent named volume.
+   The API is available at `http://localhost:8001`. PostgreSQL and Redis remain private to the Compose network. Compose configures raster storage on a persistent named volume.
 
 3. In a second terminal, set the frontend API URL in `frontend/.env.local`:
 
    ```text
-   VITE_API_BASE_URL=http://localhost:8000
+   VITE_API_BASE_URL=http://localhost:8001
    ```
 
 4. Start the frontend:
