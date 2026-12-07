@@ -8,6 +8,8 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
+import { Download } from "lucide-react";
+
 
 interface AnalysisResult {
   job_id: string;
@@ -135,6 +137,22 @@ export default function AnalysisResults({ result }: Props) {
                 {metric.value}
               </p>
             </div>
+          ))}
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-800 pt-4">
+          {[
+            ["ndvi", "Download NDVI GeoTIFF"],
+            ["classification", "Download classification GeoTIFF"],
+          ].map(([asset, label]) => (
+            <a
+              key={asset}
+              href={`${import.meta.env.VITE_API_BASE_URL ?? ""}/api/analysis/${result.job_id}/download?asset=${asset}`}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm text-emerald-300 hover:border-emerald-500"
+            >
+              <Download size={15} />
+              {label}
+            </a>
           ))}
         </div>
       </section>

@@ -1,59 +1,92 @@
-# 🛰️ NDVIxplorer - Urban Green Cover Analyzer
+# NDVIxplorer
 
-**NDVIxplorer** is a beginner-friendly web app that lets anyone analyze and visualize green cover using satellite imagery — no GIS experience required.
+Urban Green Intelligence Platform for processing satellite imagery, measuring
+vegetation coverage, comparing acquisitions, and exporting analysis reports.
 
-Powered by Streamlit, NDVIxplorer calculates the **Normalized Difference Vegetation Index (NDVI)** from GeoTIFF files and presents:
-- A color-coded NDVI heatmap
-- Interpretable vegetation stats
-- A non-technical explanation of what NDVI means
+## Features
 
----
+- Upload GeoTIFF imagery, select Red/NIR bands, and optionally clip to a
+  GeoJSON study boundary.
+- Generate NDVI and vegetation classifications, area statistics, map previews,
+  and processed GeoTIFF downloads.
+- Inspect NDVI values on the map and control layer opacity.
+- Compare dated analyses and review dashboard and vegetation summaries.
+- Export a CSV report for an analysis.
+- Persist analysis metadata in PostgreSQL and process uploads through Redis/RQ.
 
-##  Live Demo
+## Run with PostgreSQL and Redis
 
-[🔗 Click here to try the app](https://anu30singh-ndvixplorer-x-app-dzfiwb.streamlit.app/)
+1. Copy `.env.example` to `.env`.
+2. Set unique `POSTGRES_*` values. Set `DATABASE_URL` and `REDIS_URL` to use
+   the internal Compose service names (`postgres` and `redis`); URL-encode
+   database credentials when necessary. Keep `.env` private.
+3. Start the API, worker, PostgreSQL, and Redis:
 
----
+   ```powershell
+   docker compose up --build
+   ```
 
-##  Features
+4. In a separate terminal, configure the local frontend API URL in
+   `frontend/.env.local`:
 
-✅ Upload GeoTIFF files (Red + NIR bands)  
-✅ Automatic NDVI calculation  
-✅ Beautiful NDVI heatmap visualization using Matplotlib  
-✅ Interpretable NDVI statistics (min, max, mean)  
-✅ Beginner-friendly UI with explanations for non-GIS users  
+   ```text
+   VITE_API_BASE_URL=http://localhost:8000
+   ```
 
+5. Start the frontend:
 
----
+   ```powershell
+   Set-Location frontend
+   npm install
+   npm run dev
+   ```
 
-##  What is NDVI?
+The API is bound to `127.0.0.1:8000`. PostgreSQL and Redis are private to the
+Compose network and are not published to the host. Redis has append-only
+persistence enabled. Persistent analysis files and database data use named
+Docker volumes. Set `CORS_ALLOWED_ORIGINS` to the
+exact browser origin(s) used by the frontend.
 
-> NDVI = (NIR - Red) / (NIR + Red)
+## Local API without Docker
 
-NDVI is a remote sensing index that reflects vegetation health. It uses the Red and Near-Infrared (NIR) bands from satellite imagery. Values range from **-1 to +1**:
+From `backend`, install `requirements.txt` and start the API with
+`uvicorn app.main:app --reload`.
+Without `DATABASE_URL` and `REDIS_URL`, the API uses local file-based records
+and processes jobs synchronously for development. Configure both environment
+variables in the project-root `.env` file and run `python -m app.worker` from
+`backend` to use PostgreSQL and Redis outside Compose. The API and worker load
+that file locally; shell-provided values take precedence.
 
-| NDVI Range  | Interpretation               |
-|-------------|-------------------------------|
-| 0.6 to 1.0  | Dense, healthy vegetation 🌳  |
-| 0.2 to 0.6  | Moderate vegetation 🌾         |
-| 0.0 to 0.2  | Sparse or stressed plants 🌿   |
-| < 0.0       | Water, urban areas, clouds 🏙️ |
+Important environment settings are documented in `.env.example`:
 
----
+- `DATABASE_URL`, `REDIS_URL`: private service connections.
+- `NDVI_STORAGE_DIR`: private persistent raster storage location.
+- `MAX_UPLOAD_BYTES`, `MAX_RASTER_PIXELS`, `MAX_REQUEST_BYTES`: upload and
+  processing limits.
+- `CORS_ALLOWED_ORIGINS`: comma-separated allowed browser origins.
+- `ANALYSIS_JOB_TIMEOUT_SECONDS`: worker job timeout.
 
-##  Use Cases
+## API overview
 
-- 👨‍🌾 Agriculture: monitor crop health
-- 🌆 Urban planning: measure green cover
-- 🌲 Forestry: detect deforestation
-- 🔥 Disaster response: assess vegetation loss after fires/floods
-- 🛰️ Education & awareness: introduce NDVI to non-experts
+- `GET /api/dashboard/summary`, `GET /api/dashboard/recent`
+- `POST /api/analysis/analyze`
+- `GET /api/analysis/history`, `GET /api/analysis/{job_id}`
+- `GET /api/analysis/{job_id}/preview`
+- `GET /api/analysis/{job_id}/classification-preview`
+- `GET /api/analysis/{job_id}/boundary`, `GET /api/analysis/{job_id}/pixel`
+- `GET /api/analysis/{job_id}/download?asset=ndvi|classification`
+- `GET /api/analysis/{job_id}/report`
+- `DELETE /api/analysis/{job_id}`
+- `POST /api/analysis/compare`
 
----
+Analysis records expose summary metadata only. Original uploads and server
+filesystem paths are not returned by the API. Downloads are limited to
+processed outputs explicitly requested by the user.
 
-###  Prerequisites
+## Deployment and privacy
 
-- Python 3.8+
-- pip
-
-
+This project does not currently implement user accounts or tenant isolation.
+Keep the API private to a trusted single-user environment; before exposing it
+to the public internet or multiple users, place it behind an authenticated
+gateway and add per-user authorization and storage isolation. Do not put
+database, Redis, or other credentials in frontend `VITE_*` variables.
