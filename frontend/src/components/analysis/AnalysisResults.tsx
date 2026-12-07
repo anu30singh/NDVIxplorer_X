@@ -188,19 +188,19 @@ export default function AnalysisResults({ result }: Props) {
           </p>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="area-metrics-grid mt-5">
           {areaMetrics.map((metric, index) => (
             <div
               key={metric.label}
-              className="metric-tile p-4"
+              className="metric-tile min-w-0 p-4"
             >
               <p className="text-xs text-slate-500">
                 {metric.label}
               </p>
 
-              <div className="mt-3 flex items-baseline gap-1">
+              <div className="mt-3 flex flex-wrap items-baseline gap-x-1">
                 <span
-                  className={`text-2xl font-semibold ${
+                  className={`min-w-0 text-2xl font-semibold ${
                     index === 2
                       ? "text-emerald-400"
                       : "text-white"
@@ -208,7 +208,7 @@ export default function AnalysisResults({ result }: Props) {
                 >
                   {metric.value}
                 </span>
-                <span className="text-sm text-slate-400">
+                <span className="shrink-0 whitespace-nowrap text-sm text-slate-400">
                   {metric.unit}
                 </span>
               </div>

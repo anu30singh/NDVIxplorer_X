@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.auth import AuthContext, get_current_auth
 from app.routes.analysis import _history_records
 
 
@@ -7,8 +8,10 @@ router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
 
 @router.get("/summary")
-def get_dashboard_summary():
-    analyses = _history_records()
+def get_dashboard_summary(
+    auth: AuthContext = Depends(get_current_auth),
+):
+    analyses = _history_records(auth.user_id)
     ndvi_values = [
         item["statistics"]["mean"]
         for item in analyses
@@ -43,8 +46,10 @@ def get_dashboard_summary():
 
 
 @router.get("/recent")
-def get_dashboard_recent():
-    analyses = _history_records()[:5]
+def get_dashboard_recent(
+    auth: AuthContext = Depends(get_current_auth),
+):
+    analyses = _history_records(auth.user_id)[:5]
     return {
         "analyses": [
             {

@@ -7,9 +7,10 @@
 - **Frontend:** React, TypeScript, Vite, Leaflet, Recharts
 - **API:** Python, FastAPI
 - **Geospatial processing:** Rasterio and NumPy
-- **Persistence:** PostgreSQL for analysis and comparison metadata; private filesystem storage for raster files
+- **Authentication:** Email and password with Argon2id password hashing and server-side sessions
+- **Persistence:** PostgreSQL in Docker Compose; SQLite for local API development; private filesystem storage for raster files
 - **Background jobs:** Redis and RQ
-- **Local development:** Docker Compose, with a synchronous file-based fallback when PostgreSQL and Redis are not configured
+- **Local development:** Docker Compose or a synchronous SQLite + file-storage fallback when PostgreSQL and Redis are unset
 
 ## Features
 
@@ -19,6 +20,7 @@
 - Review NDVI statistics, class-wise area, vegetation coverage, and dense-vegetation area.
 - Compare two dated analyses, view vegetation gain/loss/stable summaries, and preview the change raster.
 - Use dashboard summaries and recent-analysis history; download processed rasters and CSV reports.
+- Create an account and keep analysis history isolated between users.
 - Configure storage, request limits, CORS origins, database, and queue connections through environment variables.
 
 ## Processing approach
@@ -49,7 +51,7 @@ The later NDVI raster is reprojected and aligned to the earlier raster's grid be
 React browser app
        |
        v
-FastAPI API ------> PostgreSQL (analysis/comparison metadata)
+FastAPI API ------> PostgreSQL / SQLite (accounts, sessions, analysis metadata)
        |                         ^
        v                         |
 Redis queue ------> RQ worker ---+
@@ -60,7 +62,7 @@ Redis queue ------> RQ worker ---+
 
 In the Compose setup, the API and worker connect to PostgreSQL and Redis using the private service names `postgres` and `redis`. The worker and API share the analysis-storage volume. PostgreSQL stores metadata and summaries; raster files remain in persistent file storage.
 
-For simple local development, leave `DATABASE_URL` and `REDIS_URL` unset. The API then uses file-based records and processes jobs synchronously. **pgAdmin is optional**: it is a database client, not part of the analysis workflow. PostgreSQL is not published to the host by default; a desktop pgAdmin needs an explicit loopback-only port mapping to connect from Windows.
+For local development without Docker, the API uses a local SQLite database for accounts and metadata, and processes jobs synchronously when `REDIS_URL` is unset. **pgAdmin is optional**: it is a database client, not part of the analysis workflow. PostgreSQL is not published to the host by default; a desktop pgAdmin needs an explicit loopback-only port mapping to connect from Windows.
 
 ## Run locally with Docker Compose
 
@@ -96,9 +98,9 @@ From the project root (the directory containing `docker-compose.yml`):
    npm run dev
    ```
 
-   Open `http://localhost:5173`.
+   Open `http://localhost:5173` (Vite may select ports 5174 or 5175 if needed).
 
-The default allowed browser origin is `http://localhost:5173`. If the frontend uses a different origin, set `CORS_ALLOWED_ORIGINS` to that exact origin in `.env`.
+Use the same host (`localhost`) for the frontend and API so the session cookie remains same-site. The development defaults allow Vite on ports 5173–5175. If you use another origin, add that exact origin to `CORS_ALLOWED_ORIGINS` in `.env` and restart the API. Keep `APP_ENV=development` and `AUTH_COOKIE_SECURE=false` for local HTTP development. In deployment, set `APP_ENV=production`, configure PostgreSQL, and set `AUTH_COOKIE_SECURE=true` behind HTTPS.
 
 ## Run the API without Docker
 
@@ -112,7 +114,7 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Without `DATABASE_URL` and `REDIS_URL`, this uses the local synchronous, file-based development mode. To use PostgreSQL and Redis outside Compose, configure their connection URLs in the project-root `.env` and run the worker from `backend` in a separate terminal:
+Without `DATABASE_URL` and `REDIS_URL`, this uses the local SQLite database and synchronous development mode. To use PostgreSQL and Redis outside Compose, configure their connection URLs in the project-root `.env` and run the worker from `backend` in a separate terminal:
 
 ```powershell
 python -m app.worker
@@ -122,6 +124,10 @@ python -m app.worker
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| `POST` | `/api/auth/register` | Create an email/password account |
+| `POST` | `/api/auth/login` | Sign in and create a session |
+| `GET` | `/api/auth/me` | Get the current session |
+| `POST` | `/api/auth/logout` | End the current session |
 | `GET` | `/api/dashboard/summary` | Dashboard metrics |
 | `GET` | `/api/dashboard/recent` | Recent analyses |
 | `POST` | `/api/analysis/analyze` | Upload and analyze a GeoTIFF |
@@ -136,12 +142,15 @@ python -m app.worker
 | `GET` | `/api/analysis/comparisons/{comparison_id}/preview` | Preview a comparison |
 
 Interactive API documentation is available at `http://localhost:8000/docs` while the API is running.
+Authenticated `POST` and `DELETE` requests require the `X-CSRF-Token` returned by `/api/auth/login`, `/api/auth/register`, or `/api/auth/me`.
 
 ## Tests
 
-With backend dependencies installed, run these from the `backend` directory:
+Install the test dependencies and run these from the `backend` directory:
 
 ```powershell
+python -m pip install -r requirements-test.txt
+python scripts/test_auth.py
 python scripts/test_analysis_job.py
 python scripts/test_temporal.py
 python -m compileall app
@@ -161,8 +170,11 @@ docker compose config --quiet
 
 ## Limitations and security
 
-- This project does not currently implement user accounts, authentication, or tenant isolation. Keep it private or restricted to a trusted single-user environment; do not expose it as a public upload service until access control and per-user data isolation are implemented.
+- GitHub sign-in is deferred. Email verification and password recovery are not configured; do not use a password you use elsewhere.
+- Analysis, comparison, preview, report, and dashboard APIs require a session and check per-user ownership. Legacy records without an owner are not shown to signed-in users.
+- This is a portfolio demo, not a production upload service. Add request rate limits, email verification/recovery, monitoring, and an explicit retention policy before inviting unrestricted public use.
 - Keep PostgreSQL and Redis private. Do not commit `.env` or put secrets in frontend variables.
+- Use a same-site frontend/API domain (for example, `app.example.com` and `api.example.com`) so browsers can send the secure session cookie reliably.
 - Area calculations require projected metre-based CRS inputs.
 - OpenStreetMap tiles are an optional external basemap; enabling them sends tile requests to the tile provider.
-- For a public deployment, configure authentication, storage retention, rate limits, monitoring, and persistent storage appropriate to the deployment platform.
+- For deployment, use HTTPS, set `AUTH_COOKIE_SECURE=true`, allow only the production frontend origin, and use persistent private storage.

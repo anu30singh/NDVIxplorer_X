@@ -13,9 +13,17 @@ from rasterio.warp import transform
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
+from app.auth import AuthContext
 from app.routes import analysis as analysis_routes
 from app.routes import dashboard as dashboard_routes
 from app.services.analysis_job import process_analysis
+
+TEST_AUTH = AuthContext(
+    user_id="test-user",
+    email="test@example.com",
+    token_hash="test-token",
+    csrf_token="test-csrf",
+)
 
 
 def create_job(storage_dir: Path, red_band: int = 1, nir_band: int = 2) -> str:
@@ -40,6 +48,7 @@ def create_job(storage_dir: Path, red_band: int = 1, nir_band: int = 2) -> str:
     (job_dir / "analysis.json").write_text(
         json.dumps({
             "job_id": job_id,
+            "owner_id": TEST_AUTH.user_id,
             "status": "queued",
             "source_filename": "sample.tif",
             "acquisition_date": "2025-01-01",
@@ -126,13 +135,41 @@ def test_result_dashboard_and_map_endpoints() -> None:
 
         original_storage_dir = analysis_routes.STORAGE_DIR
         analysis_routes.STORAGE_DIR = storage_dir
+
+        def list_test_records(user_id: str) -> list[dict]:
+            assert user_id == TEST_AUTH.user_id
+            saved = json.loads(
+                (job_dir / "analysis.json").read_text(encoding="utf-8")
+            )
+            return [{
+                "job_id": job_id,
+                "owner_id": TEST_AUTH.user_id,
+                "status": saved["status"],
+                "acquisition_date": saved.get("acquisition_date"),
+                "processed_at": saved.get("processed_at"),
+                "source_filename": saved.get("source_filename", "sample.tif"),
+                "metadata": saved.get("metadata") or {},
+                "statistics": saved.get("statistics"),
+                "classification": saved.get("classification"),
+            }]
+
         try:
             with (
                 patch("app.routes.analysis.save_analysis_record"),
-                patch("app.routes.analysis.list_analysis_records", return_value=[]),
+                patch(
+                    "app.routes.analysis.list_analysis_records",
+                    side_effect=list_test_records,
+                ),
+                patch(
+                    "app.routes.analysis.get_analysis_owner",
+                    return_value=TEST_AUTH.user_id,
+                ),
             ):
-                detail = analysis_routes.get_analysis(job_id)
-                map_boundary = analysis_routes.get_analysis_boundary(job_id)
+                detail = analysis_routes.get_analysis(job_id, auth=TEST_AUTH)
+                map_boundary = analysis_routes.get_analysis_boundary(
+                    job_id,
+                    auth=TEST_AUTH,
+                )
                 longitude, latitude = transform(
                     "EPSG:32643",
                     "EPSG:4326",
@@ -143,9 +180,10 @@ def test_result_dashboard_and_map_endpoints() -> None:
                     job_id,
                     latitude[0],
                     longitude[0],
+                    auth=TEST_AUTH,
                 )
-                summary = dashboard_routes.get_dashboard_summary()
-                recent = dashboard_routes.get_dashboard_recent()
+                summary = dashboard_routes.get_dashboard_summary(auth=TEST_AUTH)
+                recent = dashboard_routes.get_dashboard_recent(auth=TEST_AUTH)
         finally:
             analysis_routes.STORAGE_DIR = original_storage_dir
 

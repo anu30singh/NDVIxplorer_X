@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.auth import router as auth_router
+
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 from starlette.responses import JSONResponse
 
@@ -30,7 +32,9 @@ class RequestBodyTooLarge(Exception):
 def _configured_origins() -> list[str]:
     configured = os.environ.get(
         "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173",
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:5174,http://127.0.0.1:5174,"
+        "http://localhost:5175,http://127.0.0.1:5175",
     )
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
@@ -100,7 +104,7 @@ async def lifespan(_app: FastAPI):
         initialize_database()
     except DatabaseUnavailable:
         raise RuntimeError(
-            "PostgreSQL initialization failed; verify DATABASE_URL"
+            "Database initialization failed; verify DATABASE_URL"
         ) from None
     yield
 
@@ -117,11 +121,12 @@ app.add_middleware(PrivacyHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_configured_origins(),
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 
+app.include_router(auth_router)
 app.include_router(analysis_router)
 app.include_router(dashboard_router)
 

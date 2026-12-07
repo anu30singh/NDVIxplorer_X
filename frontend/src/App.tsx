@@ -12,7 +12,9 @@ import {
   Download,
   Trash2,
   RefreshCw,
+  LogOut,
 } from "lucide-react";
+import axios from "axios";
 
 import {
   useCallback,
@@ -25,8 +27,14 @@ import {
 
 import GeoTIFFUpload from "./components/upload/GeoTIFFUpload";
 import AnalysisResults from "./components/analysis/AnalysisResults";
+import AuthPage from "./components/auth/AuthPage";
 import NDVIMap from "./components/map/NDVIMap";
-import api from "./services/api";
+import api, { setCsrfToken } from "./services/api";
+
+interface AuthenticatedUser {
+  id: string;
+  email: string;
+}
 
 type ModuleName =
   | "Overview"
@@ -133,7 +141,13 @@ function formatDate(value: string | null) {
   });
 }
 
-function App() {
+function DashboardApp({
+  user,
+  onLogout,
+}: {
+  user: AuthenticatedUser;
+  onLogout: () => void;
+}) {
   const [activeModule, setActiveModule] = useState<ModuleName>("Overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [analysisResult, setAnalysisResult] =
@@ -304,21 +318,21 @@ function App() {
       formData.append("earlier_job_id", earlierJobId);
       formData.append("later_job_id", laterJobId);
 
-      const response = await fetch(`${baseUrl}/api/analysis/compare`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Temporal comparison failed");
-      }
-
-      setComparisonResult(data);
+      const response = await api.post<ComparisonResult>(
+        "/api/analysis/compare",
+        formData,
+      );
+      setComparisonResult(response.data);
     } catch (error) {
+      const detail = axios.isAxiosError(error)
+        ? error.response?.data?.detail
+        : null;
       setComparisonError(
-        error instanceof Error ? error.message : "Something went wrong"
+        typeof detail === "string"
+          ? detail
+          : error instanceof Error
+            ? error.message
+            : "Something went wrong",
       );
     } finally {
       setComparisonLoading(false);
@@ -477,18 +491,32 @@ function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveModule("NDVI Analysis");
-              setSidebarOpen(false);
-            }}
-            aria-label="Start a new analysis"
-            className="btn-primary inline-flex shrink-0 items-center gap-2 px-3 py-2.5 text-sm font-semibold sm:px-4"
-          >
-            <Plus size={17} />
-            <span className="hidden sm:inline">New analysis</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden max-w-40 truncate text-xs text-slate-400 xl:block">
+              {user.email}
+            </span>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="icon-button grid place-items-center"
+            >
+              <LogOut size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModule("NDVI Analysis");
+                setSidebarOpen(false);
+              }}
+              aria-label="Start a new analysis"
+              className="btn-primary inline-flex shrink-0 items-center gap-2 px-3 py-2.5 text-sm font-semibold sm:px-4"
+            >
+              <Plus size={17} />
+              <span className="hidden sm:inline">New analysis</span>
+            </button>
+          </div>
         </header>
 
         {/* Welcome section */}
@@ -1067,4 +1095,89 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.get<{
+      user: AuthenticatedUser;
+      csrf_token: string;
+    }>("/api/auth/me")
+      .then(({ data }) => {
+        if (!active) return;
+        setCsrfToken(data.csrf_token);
+        setUser(data.user);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setCsrfToken(null);
+        setUser(null);
+        if (
+          axios.isAxiosError(error) &&
+          error.response?.status !== 401
+        ) {
+          setSessionError(
+            "Could not connect to the account service. Check the API and database, then try again.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setCsrfToken(null);
+      setUser(null);
+      setSessionError("Your session expired. Please sign in again.");
+    };
+    window.addEventListener("auth:expired", handleExpiredSession);
+    return () => window.removeEventListener("auth:expired", handleExpiredSession);
+  }, []);
+
+  const handleAuthenticated = (authenticatedUser: AuthenticatedUser) => {
+    setSessionError("");
+    setUser(authenticatedUser);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.post("/api/auth/logout");
+      setSessionError("");
+    } catch {
+      setSessionError("Could not confirm sign out. Please try again.");
+    } finally {
+      setCsrfToken(null);
+      setUser(null);
+    }
+  };
+
+  if (isCheckingSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <div className="ui-panel flex items-center gap-3 px-5 py-4 text-sm text-slate-300">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
+          Checking your session...
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        initialError={sessionError}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  return <DashboardApp user={user} onLogout={() => void handleLogout()} />;
+}

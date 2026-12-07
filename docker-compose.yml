@@ -27,14 +27,16 @@ services:
     build:
       context: ./backend
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
       NDVI_STORAGE_DIR: /data/analyses
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-536870912}
       MAX_BOUNDARY_BYTES: ${MAX_BOUNDARY_BYTES:-10485760}
       MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-1074790400}
-      MAX_RASTER_PIXELS: ${MAX_RASTER_PIXELS:-100000000}
+      MAX_RASTER_PIXELS: ${MAX_RASTER_PIXELS:-150000000}
       ANALYSIS_JOB_TIMEOUT_SECONDS: ${ANALYSIS_JOB_TIMEOUT_SECONDS:-7200}
     volumes:
       - analysis_data:/data/analyses
@@ -51,6 +53,7 @@ services:
     build:
       context: ./backend
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
       NDVI_STORAGE_DIR: /data/analyses

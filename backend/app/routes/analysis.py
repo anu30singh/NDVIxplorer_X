@@ -10,13 +10,16 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from rasterio.warp import transform as transform_coordinates
 
+from app.auth import AuthContext, get_current_auth, require_csrf
 from app.database import (
     DatabaseUnavailable,
     delete_analysis_record,
+    get_analysis_owner,
+    get_comparison_owner,
     list_analysis_records,
     save_analysis_record,
     save_comparison_record,
@@ -48,7 +51,7 @@ MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(512 * 1024 * 1024)
 MAX_BOUNDARY_BYTES = int(
     os.environ.get("MAX_BOUNDARY_BYTES", str(10 * 1024 * 1024))
 )
-MAX_RASTER_PIXELS = int(os.environ.get("MAX_RASTER_PIXELS", "100000000"))
+MAX_RASTER_PIXELS = int(os.environ.get("MAX_RASTER_PIXELS", "150000000"))
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -165,11 +168,35 @@ def _require_completed_analysis(job_id: str) -> dict:
     return record
 
 
-def _history_records() -> list[dict]:
+def _require_analysis_owner(job_id: str, user_id: str) -> None:
+    try:
+        owner_id = get_analysis_owner(job_id)
+    except DatabaseUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis ownership could not be verified",
+        ) from None
+    if owner_id != user_id:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+
+def _require_comparison_owner(comparison_id: str, user_id: str) -> None:
+    try:
+        owner_id = get_comparison_owner(comparison_id)
+    except DatabaseUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Comparison ownership could not be verified",
+        ) from None
+    if owner_id != user_id:
+        raise HTTPException(status_code=404, detail="Comparison not found")
+
+
+def _history_records(user_id: str) -> list[dict]:
     analyses = []
     database_records = {
         record["job_id"]: record
-        for record in list_analysis_records()
+        for record in list_analysis_records(user_id)
     }
 
     for job_dir in STORAGE_DIR.iterdir():
@@ -191,7 +218,9 @@ def _history_records() -> list[dict]:
             if job_id != job_dir.name:
                 continue
             stored_record = database_records.get(job_id)
-            if stored_record and stored_record.get("status") == "completed":
+            if not stored_record or stored_record.get("owner_id") != user_id:
+                continue
+            if stored_record.get("status") == "completed":
                 record.update(stored_record)
             if record.get("status", "completed") != "completed":
                 continue
@@ -272,8 +301,10 @@ def _delete_related_comparisons(job_id: str) -> None:
 # --------------------------------------------------
 
 @router.get("/history")
-def get_analysis_history():
-    analyses = _history_records()
+def get_analysis_history(
+    auth: AuthContext = Depends(get_current_auth),
+):
+    analyses = _history_records(auth.user_id)
 
     return {
         "total": len(analyses),
@@ -282,8 +313,12 @@ def get_analysis_history():
 
 
 @router.get("/{job_id}")
-def get_analysis(job_id: str):
+def get_analysis(
+    job_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
     job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
     record = _load_analysis_record(job_id)
     status = record.get("status", "completed")
     if status != "completed":
@@ -404,8 +439,13 @@ def get_analysis(job_id: str):
 
 
 @router.get("/{job_id}/download")
-def download_analysis(job_id: str, asset: str = Query("ndvi")):
+def download_analysis(
+    job_id: str,
+    asset: str = Query("ndvi"),
+    auth: AuthContext = Depends(get_current_auth),
+):
     job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
     _require_completed_analysis(job_id)
     assets = {
         "ndvi": ("ndvi.tif", "ndvi.tif"),
@@ -428,8 +468,13 @@ def download_analysis(job_id: str, asset: str = Query("ndvi")):
 
 
 @router.get("/{job_id}/report")
-def download_analysis_report(job_id: str):
-    record = _require_completed_analysis(_job_id(job_id))
+def download_analysis_report(
+    job_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
+    job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
+    record = _require_completed_analysis(job_id)
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["Metric", "Value", "Unit"])
@@ -489,25 +534,36 @@ def download_analysis_report(job_id: str):
 
 
 @router.delete("/{job_id}", status_code=204)
-def delete_analysis(job_id: str):
+def delete_analysis(
+    job_id: str,
+    auth: AuthContext = Depends(require_csrf),
+):
+    job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
     directory = _analysis_directory(job_id)
     if not directory.is_dir() or not (directory / "analysis.json").is_file():
         raise HTTPException(status_code=404, detail="Analysis not found")
     try:
-        delete_analysis_record(_job_id(job_id))
+        deleted = delete_analysis_record(job_id, auth.user_id)
     except DatabaseUnavailable:
         raise HTTPException(
             status_code=503,
             detail="Analysis metadata store is unavailable. Please try again.",
         )
-    _delete_related_comparisons(_job_id(job_id))
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+    _delete_related_comparisons(job_id)
     shutil.rmtree(directory)
     return None
 
 
 @router.get("/{job_id}/boundary")
-def get_analysis_boundary(job_id: str):
+def get_analysis_boundary(
+    job_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
     job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
     _require_completed_analysis(job_id)
     boundary_path = _analysis_directory(job_id) / "boundary.geojson"
     if not boundary_path.is_file():
@@ -549,8 +605,10 @@ def get_pixel_value(
     job_id: str,
     latitude: float = Query(..., ge=-90, le=90),
     longitude: float = Query(..., ge=-180, le=180),
+    auth: AuthContext = Depends(get_current_auth),
 ):
     job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
     _require_completed_analysis(job_id)
     job_dir = _analysis_directory(job_id)
     ndvi_path = job_dir / "ndvi.tif"
@@ -611,6 +669,7 @@ def get_pixel_value(
 def compare_analyses(
     earlier_job_id: str = Form(...),
     later_job_id: str = Form(...),
+    auth: AuthContext = Depends(require_csrf),
 ):
     # Validate job IDs
     try:
@@ -628,6 +687,8 @@ def compare_analyses(
             detail="Please select two different analyses",
         )
 
+    _require_analysis_owner(earlier_id, auth.user_id)
+    _require_analysis_owner(later_id, auth.user_id)
     earlier_dir = _analysis_directory(earlier_id)
     later_dir = _analysis_directory(later_id)
 
@@ -710,6 +771,7 @@ def compare_analyses(
             "comparison_id": comparison_id,
             "earlier_job_id": earlier_id,
             "later_job_id": later_id,
+            "owner_id": auth.user_id,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "results": result,
         }
@@ -775,7 +837,10 @@ def compare_analyses(
 # --------------------------------------------------
 
 @router.get("/comparisons/{comparison_id}/preview")
-def get_comparison_preview(comparison_id: str):
+def get_comparison_preview(
+    comparison_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
 
     try:
         comparison_id = str(uuid.UUID(comparison_id))
@@ -785,6 +850,7 @@ def get_comparison_preview(comparison_id: str):
             detail="Invalid comparison ID",
         )
 
+    _require_comparison_owner(comparison_id, auth.user_id)
     comparison_dir = _comparison_directory(comparison_id)
     preview_path = comparison_dir / "change_preview.png"
 
@@ -812,6 +878,7 @@ def analyze_raster(
     nir_band: int = Form(...),
     boundary_file: UploadFile | None = File(None),
     acquisition_date: date | None = Form(None),
+    auth: AuthContext = Depends(require_csrf),
 ):
 
     if not file.filename or not file.filename.lower().endswith(
@@ -874,6 +941,7 @@ def analyze_raster(
 
         analysis_record = {
             "job_id": job_id,
+            "owner_id": auth.user_id,
             "status": "queued" if is_queue_enabled() else "processing",
             "acquisition_date": (
                 acquisition_date.isoformat()
@@ -908,7 +976,7 @@ def analyze_raster(
             try:
                 enqueue_analysis(STORAGE_DIR, job_id)
             except JobQueueUnavailable:
-                delete_analysis_record(job_id)
+                delete_analysis_record(job_id, auth.user_id)
                 shutil.rmtree(job_dir, ignore_errors=True)
                 raise HTTPException(
                     status_code=503,
@@ -964,9 +1032,14 @@ def analyze_raster(
 # --------------------------------------------------
 
 @router.get("/{job_id}/preview")
-def get_ndvi_preview(job_id: str):
+def get_ndvi_preview(
+    job_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
 
-    _require_completed_analysis(_job_id(job_id))
+    job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
+    _require_completed_analysis(job_id)
     job_dir = _analysis_directory(job_id)
     ndvi_path = job_dir / "ndvi.tif"
     preview_path = job_dir / "ndvi_preview.png"
@@ -1007,9 +1080,14 @@ def get_ndvi_preview(job_id: str):
 # --------------------------------------------------
 
 @router.get("/{job_id}/classification-preview")
-def get_classification_preview(job_id: str):
+def get_classification_preview(
+    job_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+):
 
-    _require_completed_analysis(_job_id(job_id))
+    job_id = _job_id(job_id)
+    _require_analysis_owner(job_id, auth.user_id)
+    _require_completed_analysis(job_id)
     job_dir = _analysis_directory(job_id)
     classification_path = job_dir / "classification.tif"
     preview_path = job_dir / "classification_preview.png"
