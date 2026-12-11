@@ -36,6 +36,7 @@ flowchart LR
 ### A typical session
 
 1. **Sign in or create an account.** Each account has its own analysis history.
+   <img width="1380" height="718" alt="{CC3CE53D-3545-4978-B6CA-FCD023B3DD99}" src="https://github.com/user-attachments/assets/116cd6b8-aa53-41d1-9bb8-08176e5d8047" />
 2. **Start a new analysis.** Upload a `.tif` or `.tiff`, set the red and NIR band numbers, and optionally provide the image acquisition date.
 3. **Optionally add a boundary.** Upload a GeoJSON polygon in WGS84 (`EPSG:4326`) to limit the study area.
 4. **Review the output.** Explore NDVI and classification previews, summary statistics, vegetation coverage, class areas, and pixel values.
@@ -149,11 +150,7 @@ Open a second terminal:
 Set-Location frontend
 ```
 
-Create `frontend/.env.local` with:
-
-```dotenv
-VITE_API_BASE_URL=http://localhost:8001
-```
+Create `frontend/.env.local` :
 
 Then install dependencies and start Vite:
 
