@@ -4,7 +4,6 @@
 
 NDVIxplorer is a geospatial application for analyzing user-provided multispectral GeoTIFFs. Upload an image, select its red and near-infrared (NIR) bands, and explore NDVI, vegetation coverage, and change between dated acquisitions—all in one browser-based workflow.
 
-> **Project status:** Active development / portfolio project. There is no hosted demo yet. Use representative data for evaluation; this project is not a production environmental-monitoring service.
 
 ## What you can do
 
